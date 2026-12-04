@@ -24,6 +24,35 @@ const CheckCircle = () => (
   </svg>
 );
 
+/**
+ * Resolve the password-reset destination from the domain the member is using.
+ * This prevents either club's recovery email from falling back to the other club.
+ */
+const getPasswordResetRedirectUrl = (): string => {
+  const hostname = window.location.hostname.toLowerCase();
+
+  switch (hostname) {
+    case 'icdlu.org':
+    case 'www.icdlu.org':
+      return 'https://icdlu.org/reset-password';
+
+    case 'racdlu.org':
+    case 'www.racdlu.org':
+      return 'https://racdlu.org/reset-password';
+
+    // Allow local development. Add the matching localhost URL to Supabase's
+    // Redirect URLs only if you need to test password recovery locally.
+    case 'localhost':
+    case '127.0.0.1':
+      return `${window.location.origin}/reset-password`;
+
+    default:
+      throw new Error(
+        `Password recovery is not configured for this domain (${hostname}). Please contact support.`
+      );
+  }
+};
+
 export default function ForgotPassword() {
   const { settings, tenant } = useTenant();
   const clubName = settings.clubName || tenant.fullName;
@@ -52,9 +81,13 @@ export default function ForgotPassword() {
     setLoading(true);
     setError(null);
     try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
+      // Resolve the correct recovery page for the domain currently in use.
+      const redirectTo = getPasswordResetRedirectUrl();
+
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo }
+      );
       if (resetError) throw resetError;
       setSubmitted(true);
     } catch (err: any) {
